@@ -1,0 +1,122 @@
+name: Task Pulse CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: task-pulse-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  task-pulse-ci:
+    name: Task Pulse CI
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Validate workflow harness
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          # 1. Required root and workflow files exist.
+          for file in \
+            AGENTS.md \
+            CLAUDE.md \
+            .github/pull_request_template.md \
+            docs/workflow/model-routing.md \
+            docs/workflow/review-tiers.md
+          do
+            if [[ ! -f "$file" ]]; then
+              echo "Missing required file: $file"
+              exit 1
+            fi
+          done
+
+          # 2. CLAUDE.md imports @AGENTS.md.
+          if ! grep -qx '@AGENTS.md' CLAUDE.md; then
+            echo "CLAUDE.md must contain an exact @AGENTS.md import line."
+            exit 1
+          fi
+
+          # 3. PR template contains required sections and metadata fields.
+          for pattern in \
+            '^## What changed$' \
+            'Proposed review tier' \
+            'Builder model' \
+            '^## Product context$' \
+            '^## Assumptions I made$' \
+            '^## Verification$' \
+            '^## How to check this yourself$'
+          do
+            if ! grep -qE "$pattern" .github/pull_request_template.md; then
+              echo "PR template missing required pattern: $pattern"
+              exit 1
+            fi
+          done
+
+          # 4. Skills have valid frontmatter, version comments, and relative symlinks.
+          for skill in idea-filer issue-groomer issue-builder pr-reviewer; do
+            skill_file=".agents/skills/${skill}/SKILL.md"
+            symlink_path=".claude/skills/${skill}"
+            expected_target="../../.agents/skills/${skill}"
+
+            if [[ ! -f "$skill_file" ]]; then
+              echo "Missing skill file: $skill_file"
+              exit 1
+            fi
+
+            first_line="$(head -n 1 "$skill_file")"
+            if [[ "$first_line" != "---" ]]; then
+              echo "Skill file must start with YAML frontmatter (---): $skill_file"
+              exit 1
+            fi
+
+            if ! grep -qx "name: ${skill}" "$skill_file"; then
+              echo "Skill file missing matching name field (name: ${skill}): $skill_file"
+              exit 1
+            fi
+
+            if ! grep -qE '^description:' "$skill_file"; then
+              echo "Skill file missing description field: $skill_file"
+              exit 1
+            fi
+
+            if ! grep -q '<!-- skill-version:' "$skill_file"; then
+              echo "Skill file missing skill-version comment: $skill_file"
+              exit 1
+            fi
+
+            if [[ ! -L "$symlink_path" ]]; then
+              echo "Missing relative symlink: $symlink_path"
+              exit 1
+            fi
+
+            actual_target="$(readlink "$symlink_path")"
+            if [[ "$actual_target" != "$expected_target" ]]; then
+              echo "Symlink $symlink_path points to '$actual_target', expected '$expected_target'"
+              exit 1
+            fi
+
+            if [[ ! -f "${symlink_path}/SKILL.md" ]]; then
+              echo "Symlink does not resolve to SKILL.md: $symlink_path"
+              exit 1
+            fi
+          done
+
+          # 5. Keep .agents/skills/ free of vendor, model, and harness-specific names.
+          if grep -rniE '\b(claude|anthropic|opus|sonnet|haiku|fable|codex|openai|astra|chatgpt|gpt-[0-9]|gemini|google|neon|antigravity|windsurf|t3 code)\b|\.claude' .agents/skills/; then
+            echo "Found forbidden vendor, model, or harness-specific reference in .agents/skills/."
+            exit 1
+          fi
+
+          echo "Task Pulse workflow harness checks passed. Add extension build, unit, and browser tests here when runtime code lands."
