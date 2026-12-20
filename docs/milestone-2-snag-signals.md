@@ -33,7 +33,7 @@ Instead, keep a tiny 6-item structural state tuple in memory before and after ea
 
 ### Native HTML validation catch
 
-Native browser constraint validation (`required`, `type="email"`, `pattern`) can reject a submission before a `submit` event fires. Listen explicitly for the capture-phase `invalid` event and check `checkValidity()` / `:invalid` counts alongside click and Enter submit attempts.
+Native browser constraint validation (`required`, `type="email"`, `pattern`) can reject a submission before a `submit` event fires. Listen explicitly for the browser-generated capture-phase `invalid` event and read passive `:invalid` counts alongside click and Enter submit attempts. Never call `checkValidity()` or `reportValidity()`, because those methods dispatch synthetic `invalid` events (or show native popups) that can run the host page's error handlers and fabricate a failed attempt.
 
 ### Waiting detection under `activeTab`
 
@@ -72,7 +72,7 @@ If all five are **No**, record 1 dead click against that control's ephemeral loc
 
 ### Native `<button disabled>` click-swallowing catch
 
-In Chrome, a native `<button disabled>` element **does not fire normal `click` events** (unlike a custom control with `aria-disabled="true"`, which still fires `click` events and ignores them in JavaScript). Synthetic fixtures for Scenario 4 must explicitly cover **both** native `disabled` and `aria-disabled="true"` controls. Detecting repeated attempts on a native `disabled` button requires lower-level pointer-event listening with hit-testing (still strictly read-only and never modifying page behavior).
+In Chrome, a native `<button disabled>` element **does not fire normal `click` events** and cannot receive keyboard focus for keyboard activation tests (unlike a custom control with `aria-disabled="true"`, which stays focusable, still fires `click` events, and ignores them in JavaScript). Synthetic fixtures for Scenario 4 must explicitly cover **both** native `disabled` (pointer path) and `aria-disabled="true"` (pointer and keyboard paths). Detecting repeated pointer attempts on a native `disabled` button requires lower-level pointer-event listening with hit-testing (still strictly read-only and never modifying page behavior).
 
 ### Backtracking loops (for multi-step workflows)
 
@@ -102,15 +102,15 @@ Separate the Milestone 2 UI into three explicit modes:
 Test every run across **mouse**, **trackpad**, and **keyboard-only** input (where missing cursor input is recorded as `unknown`, never as a negative signal):
 
 1. Normal reading, pausing, and steady form editing (must stay Gray -> Green).
-2. Slow server response (for example, 3 to 5 second loading state, covering both visible spinners and unlabeled delays) that eventually succeeds (must stay Gray/Waiting -> Green; zero Red false alerts on labeled waits).
+2. Slow server response (for example, 3 to 5 second loading state, covering both visible spinners and silent unlabeled delays) that eventually succeeds (must stay Gray/Waiting -> Green with zero Red false alerts; repeated clicks during a silent wait remain capped at Amber because the control is not proven blocked).
 3. Submission blocked repeatedly by native HTML validation or custom `aria-invalid` / `role="alert"` validation (must trigger Red with clear reason).
-4. Attempting to click a silently disabled Submit button twice with no progress (testing both native `<button disabled>` and `aria-disabled="true"` paths).
+4. Attempting to click a silently disabled Submit button twice with no progress (testing native `<button disabled>` on pointer paths and focusable `aria-disabled="true"` on both pointer and keyboard paths).
 5. Failed first attempt followed by a quick self-corrected successful retry (must clear Red and return cleanly to Green without sticky false alarms).
 6. Deliberate single backtracking to edit an earlier field, then completing normally (must not false-alarm as blocked).
 
 ### Two-stage execution gate
 
-- **Stage 2A (Deterministic single-form baseline):** Run automated mouse and keyboard tests across Scenarios 1 to 6 using **app-state rules only**. Require **0 false alerts** on clean editing, labeled slow loading, quick self-corrected retries, and single deliberate backtracks before moving on.
+- **Stage 2A (Deterministic single-form baseline):** Run automated mouse and keyboard tests across Scenarios 1 to 6 using **app-state rules only**. Require **0 false alerts** on clean editing, slow-loading runs that succeed (both labeled spinners and silent unlabeled delays), quick self-corrected retries, and single deliberate backtracks before moving on.
 - **Stage 2B (Blind-shadow human pilot, 3-way mouse ablation, and multi-step backtracking):** Run held-out testers in **Blind Shadow Mode** and compare three pipelines on the exact same sessions:
   1. **App-state rules only** (baseline)
   2. **Mouse-only coarse features** (pause duration, direction changes; no stored trajectories)
@@ -120,7 +120,7 @@ Test every run across **mouse**, **trackpad**, and **keyboard-only** input (wher
 
 Evaluate Stage 2B on:
 
-- **Precision at a strict false-alarm budget:** Target **`>= 80%` precision**, **0 false alerts** on clean/slow-loading synthetic runs, and **`<= 0.2` false alerts per realistic session** (note: `<= 1` false alert per session mathematically yields only 0% to 50% precision when sessions contain 0 or 1 real blocker).
+- **Precision at a strict false-alarm budget:** Target **`>= 80%` precision**, **0 false alerts** on clean/slow-loading synthetic runs, and **`<= 0.2` false alerts per realistic session** (note: a `<= 1` false-alert cap allows 0% to 50% precision whenever a session has 1 false alert and 0 or 1 real blocker).
 - **Missed blockers** (false negatives)
 - **Time to first correct flag** (lead time before the user self-reports blocked)
 - **Abstention rate** (how often the detector stays cleanly in `Observing`)
