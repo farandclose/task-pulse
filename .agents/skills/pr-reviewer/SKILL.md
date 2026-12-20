@@ -7,7 +7,7 @@ description: >-
 ---
 
 # PR Reviewer
-<!-- skill-version: 1.0 -->
+<!-- skill-version: 1.1 -->
 
 Independently verify an open PR on behalf of a non-technical PM who does not read code. Run in a fresh session using a different model family than the builder (never same-family review for substantive PRs), following the risk-tiered routing rules in `docs/workflow/review-tiers.md`.
 
@@ -15,15 +15,15 @@ Independently verify an open PR on behalf of a non-technical PM who does not rea
 
 - **Read-only against the PR branch:** Do not push edits to the builder's branch unless explicitly instructed, and **never auto-merge**.
 - **Independent verdict on GitHub:** Post your full structured review directly on the PR via `gh pr comment <PR>` so findings are never lost or softened by a middleman summary.
-- **Privacy and public-project boundary (`AGENTS.md`):** Verify zero secrets, tokens, employer references, internal materials, customer data, proprietary examples, screenshots, page text, input values, keystroke content, or stored cursor paths appear anywhere in the diff or PR description.
+- **Privacy and public-project boundary (`AGENTS.md`):** Verify zero secrets, tokens, employer references, internal materials, customer data, proprietary examples, screenshots, raw user page content or PII, input values, keystroke content, or stored cursor paths appear anywhere in the diff or PR description.
 
 ## Risk Tier and Scope Check
 
 - Confirm the PR's declared tier (`Light`, `Standard`, or `High`) and `Builder model` against `docs/workflow/review-tiers.md`, verifying you are from a different model family than the builder.
 - Raise the tier to `High` if the diff touches any high-risk seam:
-  - Privacy and zero-capture invariants (DOM reading, form/validation observation, mouse features, memory/storage, or any path that could retain screenshots, page text, input values, keystroke content, cursor paths, or send network/analytics uploads).
+  - Privacy, PII-redaction, and capture-boundary invariants (DOM reading, structural UI-label extraction, PII scrubbing, form/validation observation, mouse features, memory/storage, or outbound network calls including any future Option 1B opt-in LLM path that could capture, leak, or persist screenshots, PII, user-entered input values, keystroke content, raw body data, cursor paths, or analytics/telemetry uploads).
   - Chrome extension permissions and scope boundaries (`manifest.json` permissions, host permissions, content-script injection, opt-in start/stop gating, single-tab isolation, or discarding session state when observation ends).
-  - Non-intervention guarantee (any floating-bar or page-interaction code that could click, submit, edit inputs, or interfere with the host page or native form validation).
+  - Non-intervention guarantee (any launcher, help-panel, or page-interaction code that could click, submit, edit inputs, or interfere with the host page or native form validation).
   - Public personal-project boundary (fixtures, examples, screenshots, or docs that risk leaking employer references, internal materials, customer data, proprietary examples, or secrets).
   - CI workflows (`.github/workflows/`), agent skills (`.agents/skills/`), workflow routing or tier docs (`docs/workflow/`), root agent instruction files (listed in `docs/workflow/review-tiers.md`), user-facing privacy or opt-in disclosure wording, or altered/weakened safeguard tests.
 - On mixed `High` PRs, concentrate deep probing on the sensitive seam and acceptance criteria rather than auditing unrelated styling or copy.
@@ -43,7 +43,7 @@ Independently verify an open PR on behalf of a non-technical PM who does not rea
 3. **Test integrity:** Inspect every changed test file and check the builder's red-then-green proof (when runtime tests exist). Flag any deleted, skipped, or weakened assertions, excessive mocking, or tautological tests that merely repeat implementation assumptions. On `High` Round 1 only, run manual code mutations (breaking code in a disposable copy) on at most 1 to 2 highest-risk invariants, and only when the builder's red-then-green proof is missing or looks weak.
 4. **Repo rules and doc drift:** Confirm repo architecture constraints in `AGENTS.md` hold (including no unauthorized runtime dependencies), `README.md` and `docs/` match the change, `Closes #N` is present (when linked to an issue), and `Product context` (~150 words) accurately reflects what actually shipped.
 
-**Blocker Bar:** Block only on a failed numbered acceptance criterion, a regression worse than `main`, a realistic privacy, zero-capture, opt-in/single-tab isolation, non-intervention, data-loss, or public-project leakage failure in normal use, or missing evidence for a material risk. Put polish and rare pre-existing edge cases (especially on synthetic local fixtures) under **Minor notes** with follow-up issue suggestions. Every blocker must state the user consequence, evidence, and how to verify the fix.
+**Blocker Bar:** Block only on a failed numbered acceptance criterion, a regression worse than `main`, a realistic privacy, PII-redaction, capture-boundary, opt-in/single-tab isolation, non-intervention, data-loss, or public-project leakage failure in normal use, or missing evidence for a material risk. Put polish and rare pre-existing edge cases (especially on synthetic local fixtures) under **Minor notes** with follow-up issue suggestions. Every blocker must state the user consequence, evidence, and how to verify the fix.
 
 ## Independent Verification
 
