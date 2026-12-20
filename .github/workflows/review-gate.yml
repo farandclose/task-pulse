@@ -1,0 +1,115 @@
+name: Cross-Vendor Review Gate Workflow
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, synchronize, ready_for_review, edited]
+  issue_comment:
+    types: [created, edited, deleted]
+
+permissions:
+  contents: read
+  pull-requests: read
+  issues: read
+  statuses: write
+
+concurrency:
+  group: review-gate-${{ github.event.pull_request.number || github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  evaluate-review-gate:
+    name: Evaluate Review Gate
+    if: github.event_name == 'pull_request' || (github.event_name == 'issue_comment' && github.event.issue.pull_request)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      # Never check out or execute PR head code during issue_comment events.
+      - name: Check out default branch for issue_comment
+        if: github.event_name == 'issue_comment'
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          sparse-checkout: .github/scripts
+
+      - name: Check out repository for pull_request
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts
+
+      - name: Evaluate cross-vendor review gate
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const path = require('node:path');
+            const { pathToFileURL } = require('node:url');
+            const moduleUrl = pathToFileURL(path.resolve('.github/scripts/review-gate.mjs')).href;
+            const { evaluateReviewGate } = await import(moduleUrl);
+
+            const { owner, repo } = context.repo;
+            const prNumber =
+              context.eventName === 'pull_request'
+                ? context.payload.pull_request.number
+                : context.payload.issue.number;
+
+            const { data: pr } = await github.rest.pulls.get({
+              owner,
+              repo,
+              pull_number: prNumber,
+            });
+
+            if (pr.state !== 'open') {
+              core.info(`PR #${prNumber} is ${pr.state}; skipping review gate status update.`);
+              return;
+            }
+
+            const files = await github.paginate(github.rest.pulls.listFiles, {
+              owner,
+              repo,
+              pull_number: prNumber,
+              per_page: 100,
+            });
+
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              owner,
+              repo,
+              issue_number: prNumber,
+              per_page: 100,
+            });
+
+            const deletedCommentId =
+              context.eventName === 'issue_comment' && context.payload.action === 'deleted'
+                ? context.payload.comment?.id ?? null
+                : null;
+
+            const result = evaluateReviewGate({
+              headSha: pr.head.sha,
+              prBody: pr.body || '',
+              files,
+              comments,
+              deletedCommentId,
+            });
+
+            core.info(`Decision: ${result.state} - ${result.description}`);
+            core.info(`Reason: ${result.reason}`);
+
+            const isForkPr =
+              context.eventName === 'pull_request' &&
+              pr.head.repo?.full_name !== `${owner}/${repo}`;
+            if (isForkPr) {
+              core.info('Skipping commit status write on fork pull_request event (read-only token).');
+              return;
+            }
+
+            const targetUrl = `${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}`;
+            await github.rest.repos.createCommitStatus({
+              owner,
+              repo,
+              sha: pr.head.sha,
+              context: 'Cross-Vendor Review Gate',
+              state: result.state,
+              description: result.description,
+              target_url: targetUrl,
+            });

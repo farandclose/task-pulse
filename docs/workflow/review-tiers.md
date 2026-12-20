@@ -28,10 +28,14 @@ Always classify a PR as `High` if it touches any of these areas:
 - **Err toward safety or split:** Use the higher tier when uncertain or when changes mix tiers. Better yet, split mixed-risk PRs along risk boundaries (separate sensitive capture or permission logic from unrelated styling, docs, or polish).
 - **No false `Light` edits:** Changes to CI workflows, agent skills or routing docs, test assertions on safeguards, or privacy/opt-in disclosure wording are never `Light`.
 
-## Required CI job
+## Required CI checks
 
 - `Task Pulse CI` (`.github/workflows/ci.yml`) runs on every pull request and push to `main`.
-- Today it validates the workflow harness: required root and workflow files, `@AGENTS.md` import, PR template sections, skill frontmatter and version comments, relative skill discovery symlinks, and vendor-agnostic skill files.
+- Today it validates the workflow harness (required root and workflow files, `@AGENTS.md` import, PR template sections, skill frontmatter and version comments, relative skill discovery symlinks, and vendor-agnostic skill files) and runs unit tests for the review gate (`.github/scripts/review-gate.test.mjs`).
+- `Cross-Vendor Review Gate` (`.github/workflows/review-gate.yml`) keeps `required_approving_review_count` at `0` for solo-maintainer merges while blocking merges via commit status:
+  - **Auto-pass:** PRs where every changed file (including old filenames on renames) is an ordinary Markdown file under `docs/` outside `docs/workflow/`.
+  - **Review required:** `README.md`, runtime code, extension manifest, build config, test files, `.github/`, `.agents/`, `.claude/`, `AGENTS.md`, `CLAUDE.md`, `docs/workflow/`, and any other file path. The gate passes only when the latest comment for the exact PR head SHA (full SHA or 7+ hex prefix) is either a cross-vendor `pr-reviewer` comment (`**Tier:** ... | **Round:** ... | **Reviewed SHA:** <sha> | **Reviewer:** <model> (<effort>)`) with verdict `Merge`, or an explicit PM disposition comment (`**PM Disposition** | **SHA:** <sha>`).
+  - If `Builder model` is missing, unrecognized, or names multiple vendor families, the gate fails closed until the PR description is updated.
 - When the first extension code and automated tests are added, extend `.github/workflows/ci.yml` in that same PR to run the build, unit, and browser test suites (while keeping harness checks fast for docs-only PRs).
 
 ## Blocker bar, two-round cap, and explicit disposition
@@ -49,7 +53,7 @@ Always classify a PR as `High` if it touches any of these areas:
 3. **Two-round operational cap (no automatic Round 3):**
    - **Round 1:** One consolidated review focused on material risks.
    - **Round 2:** Carry forward verified Round 1 evidence. Inspect only fixed blockers, the incremental diff since Round 1, and (for `High` risk) one neighboring failure scenario. Widen only if the fix redesigned a core safeguard.
-   - **Exit after Round 2:** If still blocked because the underlying approach keeps failing, return the change to Shaping or split the PR. If all Round 1 blockers passed and only narrow, bounded edge cases remain, record an **explicit PM disposition** comment on the PR (naming each open finding, why it is accepted or deferred, and its follow-up issue number) before merging. Never merge over an unaddressed `Fix First` verdict without an explicit disposition.
+   - **Exit after Round 2:** If still blocked because the underlying approach keeps failing, return the change to Shaping or split the PR. If all Round 1 blockers passed and only narrow, bounded edge cases remain, record an **explicit PM disposition** comment on the PR starting with `**PM Disposition** | **SHA:** <head-sha>` (naming each open finding, why it is accepted or deferred, and its follow-up issue number) before merging. Never merge over an unaddressed `Fix First` verdict without an explicit disposition.
 
 ## Calibration check (first 10 PRs)
 

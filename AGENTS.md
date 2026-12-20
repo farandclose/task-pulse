@@ -30,7 +30,7 @@ Every pull request must record its product reasoning in git history, not only on
 2. Put `Product context` (~150 words: User problem, Options considered, Why this one, What we learned) in the PR description itself, never in a separate PR comment.
 3. Before merging, re-read the PR description and update it so it matches what actually shipped.
 4. Squash merge so the PR title and description become the permanent commit message.
-5. Never push directly to `main` and never auto-merge. Require green `Task Pulse CI` (`.github/workflows/ci.yml`) on the exact PR head, independent cross-vendor review, and the PM's 2-minute live check.
+5. Never push directly to `main` and never auto-merge. Require green `Task Pulse CI` (`.github/workflows/ci.yml`) on the exact PR head and the PM's 2-minute live check. Require independent cross-vendor review (enforced by the `Cross-Vendor Review Gate` status check in `.github/workflows/review-gate.yml`) on every PR except PRs where every changed file is an ordinary Markdown file under `docs/` outside `docs/workflow/`. `README.md`, code, tests, `.github/`, `.agents/`, `.claude/`, `AGENTS.md`, `CLAUDE.md`, and `docs/workflow/` always require cross-vendor review (or an explicit PM disposition comment matching the exact head SHA).
 6. Never include secrets, tokens, employer references, internal materials, customer data, proprietary examples, screenshots, raw user page content or PII, input values, keystroke content, or stored cursor paths in issues, PR descriptions, test fixtures, or review comments.
 
 ## Source of truth and issue tracking
