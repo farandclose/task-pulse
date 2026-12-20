@@ -31,21 +31,22 @@ Every pull request must record its product reasoning in git history, not only on
 3. Before merging, re-read the PR description and update it so it matches what actually shipped.
 4. Squash merge so the PR title and description become the permanent commit message.
 5. Never push directly to `main` and never auto-merge. Require green `Task Pulse CI` (`.github/workflows/ci.yml`) on the exact PR head, independent cross-vendor review, and the PM's 2-minute live check.
-6. Never include secrets, tokens, employer references, internal materials, customer data, proprietary examples, screenshots, page text, input values, keystroke content, or stored cursor paths in issues, PR descriptions, test fixtures, or review comments.
+6. Never include secrets, tokens, employer references, internal materials, customer data, proprietary examples, screenshots, raw user page content or PII, input values, keystroke content, or stored cursor paths in issues, PR descriptions, test fixtures, or review comments.
 
 ## Source of truth and issue tracking
 
-- **Product goals, experiment design, and boundaries:** [README.md](README.md) is the current source of truth for goals, first experiment states (`Observing`, `Progress detected`, `Possible friction`, `Blocked`), success criteria, and privacy/project boundaries.
+- **Product goals, two-milestone roadmap, and boundaries:** [README.md](README.md) is the current source of truth for Milestone 1 (page-level context-aware on-demand help, 100% on-device via Option 1A with Option 1B scrubbed-LLM kept in reserve), Milestone 2 (gentle app-state snag nudges, deferred until Milestone 1 is complete, with the four inspectable states: `Observing`, `Progress detected`, `Possible friction`, `Blocked`), success criteria, and privacy/project boundaries.
+- **Deferred Milestone 2 research:** [docs/milestone-2-snag-signals.md](docs/milestone-2-snag-signals.md) captures public research and engineering notes for Milestone 2. Do not start Milestone 2 implementation until Milestone 1 is complete.
 - **Keep docs current:** As product scope, experiment notes, or design docs are added under `docs/`, update them in the same PR whenever decisions move.
 - **Issue tracker:** Track every change, idea, bug, or spike as a GitHub Issue on this repository. Search existing issues before creating a new one, link PRs with `Closes #N`, and always read issues with `gh issue view <N> --json title,body,comments`.
 
 ## Task Pulse architecture, privacy, and project guardrails
 
-- **Observe only, never intervene:** The floating bar shows state and a plain-English reason; it must never click, submit, edit inputs, or interfere with the page.
-- **Narrow signal goal:** Detect signs of stalled progress in a known browser workflow from observable app-state signals, not frustration, intent, or any other mental state. Repeated clicks alone are not evidence of a blocker.
-- **Opt-in, on-device, single-tab scope:** Observation is opt-in, runs entirely on-device, and stays bounded to the single tab where the user starts it. Track only coarse states and counts in memory, and discard session state when observation ends.
-- **Zero sensitive capture or telemetry:** No screenshots, page text, input values, keystroke content, stored cursor paths, or analytics uploads.
+- **Observe and guide only, never intervene:** The quiet launcher and help UI explain tasks and state in plain English; they must never click, submit, edit inputs, or interfere with the host page.
+- **Two-milestone scope discipline:** Focus on Milestone 1 (page-level context-aware on-demand help, isolated from application-level workflow catalogs) until it is proven, then layer in Milestone 2 (gentle app-state snag nudges around those tasks). In Milestone 2, detect signs of stalled progress from observable app-state signals, not frustration, intent, or any other mental state. Repeated clicks alone are not evidence of a blocker.
+- **Opt-in, on-device, single-tab scope:** Observation is opt-in, bounded to the single tab where the user starts it, and runs 100% on-device with zero network calls in Milestone 1 (Option 1A). Keep Option 1B (on-device PII scrub plus optional LLM backend) deferred until explicitly approved by the PM. Keep only structural UI labels and coarse state counts in memory, and discard all session state when observation ends.
+- **Zero sensitive capture or telemetry:** Never capture or store screenshots, user-entered input values, keystroke content, raw body or customer PII, stored cursor paths, or analytics/telemetry uploads.
 - **Personal public project and synthetic fixtures only:** Use synthetic examples and fixtures only. Never commit employer references, internal materials, customer data, or proprietary examples.
 - **Dependencies and test integrity:** Do not add runtime dependencies without explicit PM approval. Never delete, skip, or weaken existing assertions just to make tests pass.
 
-Current status: research and experiment design only, with no extension code or runtime test suite yet. When the first extension code and tests land, add the build, unit, and browser test commands to `AGENTS.md`, `docs/workflow/review-tiers.md`, `.agents/skills/issue-builder/SKILL.md`, `.agents/skills/pr-reviewer/SKILL.md`, and `.github/workflows/ci.yml` in the same PR.
+Current status: research and experiment design only (preparing Milestone 1), with no extension code or runtime test suite yet. When the first extension code and tests land, add the build, unit, eval, and browser test commands to `AGENTS.md`, `docs/workflow/review-tiers.md`, `.agents/skills/issue-builder/SKILL.md`, `.agents/skills/pr-reviewer/SKILL.md`, and `.github/workflows/ci.yml` in the same PR.

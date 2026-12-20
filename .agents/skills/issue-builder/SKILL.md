@@ -7,7 +7,7 @@ description: >-
 ---
 
 # Issue Builder
-<!-- skill-version: 1.0 -->
+<!-- skill-version: 1.1 -->
 
 Turn one shaped GitHub issue (`#N`) into one clean branch and one reviewable PR for a non-technical PM who will never review code line by line.
 
@@ -16,9 +16,10 @@ Turn one shaped GitHub issue (`#N`) into one clean branch and one reviewable PR 
 - **One issue, one branch, one PR:** Keep changes focused on `#N`. Do not bundle unrelated cleanups or unrequested features. Split PRs along risk boundaries where practical (avoid bundling privacy, capture-boundary, permission, single-tab isolation, or non-intervention changes with unrelated styling or copy edits).
 - **Repo architecture guardrails (`AGENTS.md`):** Respect every constraint in `AGENTS.md` (do not add runtime dependencies without explicit PM approval; keep the workflow harness portable and clean).
 - **Task Pulse safety and privacy rules:**
-  - Observe only: never click, submit, edit inputs, or interfere with the host page or native validation.
-  - Keep observation opt-in, on-device, and limited to the single tab where the user starts it; track only coarse states and counts in memory, and discard session state when observation ends.
-  - Never capture or store screenshots, page text, input values, keystroke content, or cursor paths, and never send analytics uploads.
+  - Observe and guide only: never click, submit, edit inputs, or interfere with the host page or native validation.
+  - Keep Milestone 1 focused on page-level context-aware on-demand help (100% on-device via Option 1A, zero network calls); leave Milestone 2 snag nudges and Option 1B scrubbed-LLM deferred until explicitly unlocked.
+  - Keep observation opt-in, on-device, and limited to the single tab where the user starts it; keep only structural UI labels and coarse state counts in memory, and discard session state when observation ends.
+  - Never capture or store screenshots, user-entered input values, keystroke content, raw body or customer PII, or stored cursor paths, and never send analytics or telemetry uploads.
   - Use synthetic examples and fixtures only. Never commit secrets, tokens, employer references, internal materials, customer data, or proprietary examples.
 - **Never auto-merge or push directly to `main`:** Open the PR and leave it open for independent cross-vendor review and PM verification.
 
@@ -28,7 +29,7 @@ Turn one shaped GitHub issue (`#N`) into one clean branch and one reviewable PR 
    - Read the issue (`gh issue view <N> --json title,body,comments`), `AGENTS.md`, `README.md`, and any relevant docs under `docs/`.
    - Check that numbered, observable acceptance criteria ("when I do X, I see Y") and explicit **Non-goals** exist.
    - **Stop and ask the PM** before writing code if acceptance criteria are missing or ambiguous on a non-trivial task, or if implementation reveals a materially different UX/product fork.
-   - **Visual design check:** If a non-trivial issue reshapes the floating bar, user-facing layout, or multi-step flow and no agreed prototype or visual design is linked in the issue or under `docs/design/`, stop and ask the PM whether to lock a quick HTML or visual prototype first instead of guessing the UI in code.
+   - **Visual design check:** If a non-trivial issue reshapes the launcher, help panel, user-facing layout, or multi-step flow and no agreed prototype or visual design is linked in the issue or under `docs/design/`, stop and ask the PM whether to lock a quick HTML or visual prototype first instead of guessing the UI in code.
    - **Locked contract:** Never silently edit, weaken, or reinterpret acceptance criteria, and obey **Non-goals** strictly.
 2. **Branch and Implementation:**
    - Start from a clean, up-to-date default branch (`main`, or an isolated worktree) for `#N`.
@@ -42,7 +43,7 @@ Turn one shaped GitHub issue (`#N`) into one clean branch and one reviewable PR 
 4. **Local Verification Suite:**
    - Run the workflow harness checks from `.github/workflows/ci.yml` whenever root instructions, skills, workflow docs, PR templates, or CI config change.
    - Run the repository's required unit/integration tests once added.
-   - Run browser/end-to-end checks whenever extension or floating-bar behavior changed (covering mouse and keyboard flows and native validation where applicable).
+   - Run browser/end-to-end checks whenever extension, launcher, or help-panel behavior changed (covering mouse and keyboard flows, PII redaction, and native validation where applicable).
 5. **Open the PR using `.github/pull_request_template.md`:**
    - Re-read your full diff (`git diff main...HEAD`, substituting the repo's default branch if different) before writing the PR body so every claim matches what actually shipped.
    - Fill out all required sections cleanly in plain English:

@@ -9,7 +9,7 @@
 
 <!--
 About 150 words. When this PR is squash merged, this description becomes the commit message and stays in git history for good.
-No secrets, tokens, employer references, customer data, page text, input values, or private data.
+No secrets, tokens, employer references, customer data, raw user page content or PII, input values, or private data.
 Update it before merging so it matches what actually shipped.
 -->
 
