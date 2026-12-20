@@ -5,7 +5,7 @@ const VENDOR_PATTERNS = [
 ];
 
 const REVIEW_HEADER_RE =
-  /^\s*\*\*Tier:\*\*\s*[^|\r\n]+\|\s*\*\*Round:\*\*\s*[^|\r\n]+\|\s*\*\*Reviewed SHA:\*\*\s*([0-9a-f]{7,40})\s*\|\s*\*\*Reviewer:\*\*\s*([^\r\n]+?)\s*$/im;
+  /^\s*\*\*Tier:\*\*\s*[^|\r\n]+\|\s*\*\*Round:\*\*\s*[^|\r\n]+\|\s*\*\*Reviewed SHA:\*\*\s*([0-9a-f]{7,40})\s*\|\s*\*\*Reviewer:\*\*\s*([^\r\n()]+?\s*\([a-z0-9][a-z0-9 _-]*\))\s*$/im;
 
 const DISPOSITION_HEADER_RE =
   /^\s*(?:\*\*PM Disposition\*\*|\*\*PM Disposition:\*\*|PM Disposition:)\s*\|\s*\*\*(?:Reviewed )?SHA:\*\*\s*([0-9a-f]{7,40})\b/im;
@@ -242,4 +242,62 @@ export function evaluateReviewGate({
     ),
     reason: `Latest cross-vendor review (${latest.reviewerFamily}) for ${headSha} returned ${latest.verdict}.`,
   };
+}
+
+export async function runReviewGate({
+  github,
+  owner,
+  repo,
+  prNumber,
+  deletedCommentId = null,
+  targetUrl,
+  logger = console,
+}) {
+  const { data: pr } = await github.rest.pulls.get({
+    owner,
+    repo,
+    pull_number: prNumber,
+  });
+
+  if (pr.state !== 'open') {
+    logger.info(`PR #${prNumber} is ${pr.state}; skipping review gate status update.`);
+    return null;
+  }
+
+  const files = await github.paginate(github.rest.pulls.listFiles, {
+    owner,
+    repo,
+    pull_number: prNumber,
+    per_page: 100,
+  });
+
+  const comments = await github.paginate(github.rest.issues.listComments, {
+    owner,
+    repo,
+    issue_number: prNumber,
+    per_page: 100,
+  });
+
+  const result = evaluateReviewGate({
+    headSha: pr.head.sha,
+    prBody: pr.body || '',
+    files,
+    comments,
+    deletedCommentId,
+  });
+
+  logger.info(`Decision: ${result.state} - ${result.description}`);
+  logger.info(`Reason: ${result.reason}`);
+
+  await github.rest.repos.createCommitStatus({
+    owner,
+    repo,
+    sha: pr.head.sha,
+    context: 'Cross-Vendor Review Gate',
+    state: result.state,
+    description: result.description,
+    target_url: targetUrl,
+  });
+
+  return result;
 }

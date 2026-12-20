@@ -7,6 +7,7 @@ import {
   extractBuilderModel,
   detectVendorFamilies,
   shaMatches,
+  runReviewGate,
 } from './review-gate.mjs';
 
 const HEAD_SHA = 'afc559fec6b96e0ec0a6ac71c5a17526f489c28a';
@@ -33,12 +34,13 @@ function makeReviewComment({
   round = 1,
   tier = 'High',
   id = 100,
-  updatedAt = '2026-12-20T17:30:00Z',
+  createdAt = '2026-12-20T17:30:00Z',
+  updatedAt = createdAt,
 }) {
   return {
     id,
     updated_at: updatedAt,
-    created_at: updatedAt,
+    created_at: createdAt,
     body: [
       `**Tier:** ${tier} | **Round:** ${round} | **Reviewed SHA:** ${sha} | **Reviewer:** ${reviewer}`,
       '',
@@ -307,4 +309,145 @@ test('excludes deleted comment ID when provided', () => {
     deletedCommentId: 99,
   });
   assert.equal(result.state, 'failure');
+});
+
+test('enforces parenthesized effort in reviewer header', () => {
+  const withEffort = evaluateReviewGate({
+    headSha: HEAD_SHA,
+    prBody: GEMINI_PR_BODY,
+    files: [{ filename: 'README.md' }],
+    comments: [makeReviewComment({ reviewer: 'OpenAI Astra 6.3 (medium)' })],
+  });
+  assert.equal(withEffort.state, 'success');
+
+  const withoutEffort = evaluateReviewGate({
+    headSha: HEAD_SHA,
+    prBody: GEMINI_PR_BODY,
+    files: [{ filename: 'README.md' }],
+    comments: [makeReviewComment({ reviewer: 'OpenAI Astra 6.3' })],
+  });
+  assert.equal(withoutEffort.state, 'failure');
+
+  const emptyEffort = evaluateReviewGate({
+    headSha: HEAD_SHA,
+    prBody: GEMINI_PR_BODY,
+    files: [{ filename: 'README.md' }],
+    comments: [makeReviewComment({ reviewer: 'OpenAI Astra 6.3 ()' })],
+  });
+  assert.equal(emptyEffort.state, 'failure');
+});
+
+test('orders edited qualifying decisions by updated_at even when created_at is earlier', () => {
+  const result = evaluateReviewGate({
+    headSha: HEAD_SHA,
+    prBody: GEMINI_PR_BODY,
+    files: [{ filename: 'README.md' }],
+    comments: [
+      makeReviewComment({
+        id: 1,
+        createdAt: '2026-12-20T17:00:00Z',
+        updatedAt: '2026-12-20T17:20:00Z',
+        verdict: '**Fix First**. Edited after follow-up check.',
+      }),
+      makeReviewComment({
+        id: 2,
+        createdAt: '2026-12-20T17:10:00Z',
+        updatedAt: '2026-12-20T17:10:00Z',
+        verdict: '**Merge**',
+      }),
+    ],
+  });
+  assert.equal(result.state, 'failure');
+  assert.match(result.description, /fix first/i);
+});
+
+test('runReviewGate publishes commit statuses for fork PRs (docs auto-pass and README gated) and skips closed PRs', async () => {
+  function makeFakeGithub({ pr, files, comments }) {
+    const statuses = [];
+    return {
+      statuses,
+      rest: {
+        pulls: {
+          get: async () => ({ data: pr }),
+          listFiles: 'listFiles',
+        },
+        issues: {
+          listComments: 'listComments',
+        },
+        repos: {
+          createCommitStatus: async (payload) => {
+            statuses.push(payload);
+          },
+        },
+      },
+      paginate: async (endpoint) => {
+        if (endpoint === 'listFiles') return files;
+        if (endpoint === 'listComments') return comments;
+        return [];
+      },
+    };
+  }
+
+  const info = () => {};
+  const forkDocsGithub = makeFakeGithub({
+    pr: {
+      state: 'open',
+      body: '',
+      head: { sha: HEAD_SHA, repo: { full_name: 'contributor/task-pulse' } },
+    },
+    files: [{ filename: 'docs/guide.md' }],
+    comments: [],
+  });
+  await runReviewGate({
+    github: forkDocsGithub,
+    owner: 'farandclose',
+    repo: 'task-pulse',
+    prNumber: 12,
+    targetUrl: 'https://example.com/run/1',
+    logger: { info },
+  });
+  assert.equal(forkDocsGithub.statuses.length, 1);
+  assert.equal(forkDocsGithub.statuses[0].context, 'Cross-Vendor Review Gate');
+  assert.equal(forkDocsGithub.statuses[0].state, 'success');
+  assert.equal(forkDocsGithub.statuses[0].sha, HEAD_SHA);
+
+  const forkReadmeGithub = makeFakeGithub({
+    pr: {
+      state: 'open',
+      body: GEMINI_PR_BODY,
+      head: { sha: HEAD_SHA, repo: { full_name: 'contributor/task-pulse' } },
+    },
+    files: [{ filename: 'README.md' }],
+    comments: [],
+  });
+  await runReviewGate({
+    github: forkReadmeGithub,
+    owner: 'farandclose',
+    repo: 'task-pulse',
+    prNumber: 13,
+    targetUrl: 'https://example.com/run/2',
+    logger: { info },
+  });
+  assert.equal(forkReadmeGithub.statuses.length, 1);
+  assert.equal(forkReadmeGithub.statuses[0].state, 'failure');
+  assert.equal(forkReadmeGithub.statuses[0].sha, HEAD_SHA);
+
+  const closedGithub = makeFakeGithub({
+    pr: {
+      state: 'closed',
+      body: '',
+      head: { sha: HEAD_SHA, repo: { full_name: 'farandclose/task-pulse' } },
+    },
+    files: [{ filename: 'docs/guide.md' }],
+    comments: [],
+  });
+  await runReviewGate({
+    github: closedGithub,
+    owner: 'farandclose',
+    repo: 'task-pulse',
+    prNumber: 14,
+    targetUrl: 'https://example.com/run/3',
+    logger: { info },
+  });
+  assert.equal(closedGithub.statuses.length, 0);
 });
