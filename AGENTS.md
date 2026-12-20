@@ -1,5 +1,12 @@
 # Agent Instructions
 
+## Communication style
+
+- **Product manager level (ELI-PM):** Keep full technical depth, define technical terms on first use, and frame tradeoffs around user impact and product behavior.
+- **Technical explanations in STE100:** Use Simplified Technical English (STE100) for technical explanations: short active sentences, plain verbs, and one consistent term per concept.
+- **Conversational and concise:** Keep chat replies conversational and within 200 to 300 words so they are easy to process.
+- **Pace complex topics:** If there is more depth to cover, pause after the core point and note at the end that there is more to discuss.
+
 ## Workflow index
 
 This repository uses a portable multi-agent product loop backed by GitHub Issues, Pull Requests, and `Task Pulse CI`. Start with one open PR at a time.
