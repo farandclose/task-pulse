@@ -120,3 +120,7 @@ jobs:
           fi
 
           echo "Task Pulse workflow harness checks passed. Add extension build, unit, and browser tests here when runtime code lands."
+
+      - name: Run review-gate unit tests
+        shell: bash
+        run: node --test .github/scripts/review-gate.test.mjs

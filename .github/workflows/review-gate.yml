@@ -1,0 +1,65 @@
+name: Cross-Vendor Review Gate Workflow
+
+on:
+  pull_request_target:
+    branches: [main]
+    types: [opened, reopened, synchronize, ready_for_review, edited]
+  issue_comment:
+    types: [created, edited, deleted]
+
+permissions:
+  contents: read
+  pull-requests: read
+  issues: read
+  statuses: write
+
+concurrency:
+  group: review-gate-${{ github.event.pull_request.number || github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  evaluate-review-gate:
+    name: Evaluate Review Gate
+    if: github.event_name == 'pull_request_target' || (github.event_name == 'issue_comment' && github.event.issue.pull_request)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      # SECURITY: Never check out or execute PR head code. Always run default-branch
+      # scripts and inspect PR metadata, file paths, and comments via the GitHub API.
+      - name: Check out default branch gate script
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          sparse-checkout: .github/scripts
+
+      - name: Evaluate cross-vendor review gate
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const path = require('node:path');
+            const { pathToFileURL } = require('node:url');
+            const moduleUrl = pathToFileURL(path.resolve('.github/scripts/review-gate.mjs')).href;
+            const { runReviewGate } = await import(moduleUrl);
+
+            const { owner, repo } = context.repo;
+            const prNumber =
+              context.eventName === 'pull_request_target'
+                ? context.payload.pull_request.number
+                : context.payload.issue.number;
+
+            const deletedCommentId =
+              context.eventName === 'issue_comment' && context.payload.action === 'deleted'
+                ? context.payload.comment?.id ?? null
+                : null;
+
+            const targetUrl = `${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}`;
+            await runReviewGate({
+              github,
+              owner,
+              repo,
+              prNumber,
+              deletedCommentId,
+              targetUrl,
+              logger: core,
+            });
